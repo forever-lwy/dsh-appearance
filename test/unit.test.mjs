@@ -32,7 +32,7 @@ test('the patch adds exactly one root row and changes no official row', () => {
   const layers = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'].flatMap(name => {
     const path = require.resolve(name + '/package.json')
     const pkg = JSON.parse(readFileSync(path, 'utf8'))
-    assert.equal(pkg.version, '0.2.2-rc.3')
+    assert.equal(pkg.version, manifest.devDependencies[name])
     return [].concat(pkg.dsh.bundle.patch).map(patch => loadOverlayPatches('appearance-test', resolve(dirname(path), patch)))
   })
   const before = composeEntries(layers)

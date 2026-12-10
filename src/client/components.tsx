@@ -76,7 +76,7 @@ export function ComposerTray({ renderSlot, t, breakpoint }: {
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
   const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
   const items = useRef<HTMLDivElement>(null)
   const id = useId()
 
@@ -92,15 +92,11 @@ export function ComposerTray({ renderSlot, t, breakpoint }: {
   useEffect(() => { if (count === 0) setOpen(false) }, [count])
 
   const place = useCallback(() => {
-    const button = trigger.current, box = panel.current
-    if (!button || !box || box.hidden) return
-    const rect = button.getBoundingClientRect()
-    const width = box.offsetWidth
-    const viewport = document.documentElement.clientWidth || window.innerWidth
-    const left = Math.max(8, Math.min(rect.left, viewport - 8 - width))
-    box.style.left = `${Math.round(left)}px`
-    box.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`
-    box.style.maxHeight = `${Math.max(120, Math.min(420, Math.round(rect.top - 16)))}px`
+    const button = trigger.current, layer = viewport.current
+    if (!button || !layer || layer.hidden) return
+    const { left, top } = button.getBoundingClientRect()
+    layer.style.setProperty('--dsha-trigger-left', `${Math.round(left)}px`)
+    layer.style.setProperty('--dsha-trigger-top', `${Math.round(top)}px`)
   }, [])
   useLayoutEffect(() => { if (open) place() }, [open, count, place])
 
@@ -110,7 +106,7 @@ export function ComposerTray({ renderSlot, t, breakpoint }: {
     const appRoot = button?.closest('body > *') ?? null
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null
-      if (!target || panel.current?.contains(target) || button?.contains(target)) return
+      if (!target || viewport.current?.contains(target) || button?.contains(target)) return
       // Popovers that plugins portal to <body> are not "outside" the tray.
       if (appRoot && !appRoot.contains(target)) return
       setOpen(false)
@@ -137,11 +133,14 @@ export function ComposerTray({ renderSlot, t, breakpoint }: {
       <TrayIcon/>
       <span className="dsha-tray-count">{count}</span>
     </button>
-    {createPortal(<div ref={panel} id={id} role="dialog" aria-label={t('trayTitle')} className="dsha-tray-panel"
-      hidden={!open} data-dsh-appearance-tray="">
-      <p className="dsha-tray-title">{t('trayTitle')}</p>
-      <div ref={items} className="dsha-tray-items">{renderSlot(TRAY_SLOT, {})}</div>
-      {count === 0 && <p className="dsha-tray-empty">{t('trayEmpty')}</p>}
+    {createPortal(<div ref={viewport} className="dsha-tray-viewport" hidden={!open}>
+      <div className="dsha-tray-anchor">
+        <div id={id} role="dialog" aria-label={t('trayTitle')} className="dsha-tray-panel" data-dsh-appearance-tray="">
+          <p className="dsha-tray-title">{t('trayTitle')}</p>
+          <div ref={items} className="dsha-tray-items">{renderSlot(TRAY_SLOT, {})}</div>
+          {count === 0 && <p className="dsha-tray-empty">{t('trayEmpty')}</p>}
+        </div>
+      </div>
     </div>, document.body)}
   </>
 }
