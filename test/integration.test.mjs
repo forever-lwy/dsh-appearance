@@ -103,6 +103,7 @@ await tick(); await tick()
 const left = () => document.getElementById('left')
 const right = () => document.getElementById('right')
 const panel = () => document.querySelector('.dsha-tray-panel')
+const trayViewport = () => panel().closest('.dsha-tray-viewport')
 const trigger = () => left().querySelector('.dsha-tray-trigger')
 
 test('foreign composer buttons leave the row and render inside one tray', async () => {
@@ -113,7 +114,7 @@ test('foreign composer buttons leave the row and render inside one tray', async 
   const items = panel().querySelector('.dsha-tray-items')
   assert.deepEqual([...items.querySelectorAll('button')].map(node => node.className), ['google-pill', 'image-pill'], 'left entries first, then right')
   assert.equal(trigger().querySelector('.dsha-tray-count').textContent, '2', 'entries rendering nothing are not counted')
-  assert.equal(panel().hidden, true)
+  assert.equal(trayViewport().hidden, true)
 })
 
 test('mirrored entries keep their own inject face, locale and Session props', () => {
@@ -123,21 +124,35 @@ test('mirrored entries keep their own inject face, locale and Session props', ()
   assert.equal(panel().querySelector('.image-pill').textContent, 'img')
 })
 
+test('button popovers can extend outside the tray and body menus can cover it', () => {
+  const viewport = trayViewport()
+  assert.equal(viewport.parentElement, document.body)
+  const style = w.getComputedStyle(viewport)
+  assert.ok(Number(style.zIndex) > 9 && Number(style.zIndex) < 950, 'between the composer seat and the Armory menu')
+  assert.equal(style.overflow, 'auto', 'oversized content scrolls at the viewport')
+  assert.equal(style.pointerEvents, 'none', 'the area around the tray passes clicks through')
+  assert.equal(w.getComputedStyle(panel()).pointerEvents, 'auto')
+  for (let node = panel().querySelector('.image-pill').parentElement; node !== viewport; node = node.parentElement) {
+    const { overflow, overflowX, overflowY } = w.getComputedStyle(node)
+    assert.ok([overflow, overflowX, overflowY].every(value => !value || value === 'visible'), node.outerHTML)
+  }
+})
+
 test('the tray opens, ignores clicks in portals and closes outside or on Escape', async () => {
   await act(async () => trigger().dispatchEvent(new w.MouseEvent('click', { bubbles: true })))
-  assert.equal(panel().hidden, false)
+  assert.equal(trayViewport().hidden, false)
   assert.equal(trigger().getAttribute('aria-expanded'), 'true')
   // A plugin's own popover portalled to <body> is not "outside".
   const popover = document.createElement('div'); document.body.append(popover)
   await act(async () => popover.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })))
-  assert.equal(panel().hidden, false)
+  assert.equal(trayViewport().hidden, false)
   await act(async () => panel().querySelector('.google-pill').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })))
-  assert.equal(panel().hidden, false)
+  assert.equal(trayViewport().hidden, false)
   await act(async () => document.getElementById('settings').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })))
-  assert.equal(panel().hidden, true, 'pointerdown elsewhere in the app closes it')
+  assert.equal(trayViewport().hidden, true, 'pointerdown elsewhere in the app closes it')
   await act(async () => trigger().dispatchEvent(new w.MouseEvent('click', { bubbles: true })))
   await act(async () => document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-  assert.equal(panel().hidden, true)
+  assert.equal(trayViewport().hidden, true)
   popover.remove()
 })
 

@@ -34,12 +34,47 @@ const trayCss = `
 .dsha-tray-trigger svg{flex:none}
 .dsha-tray-count{min-width:14px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,inherit)}
 .dsha-tray-trigger[aria-expanded="true"] .dsha-tray-count{color:inherit}
-.dsha-tray-panel{position:fixed;z-index:1050;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:min(60vh,420px);overflow:auto;padding:8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.25));border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-bg-module-platform,var(--dsw-specific-input-major,#fff));color:var(--dsw-alias-label-primary,#202126);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.16));font-size:13px;transform-origin:bottom left;animation:dsha-pop .14s var(--ds-ease-in-out,ease-out)}
-.dsha-tray-panel[hidden]{display:none}
+/* Sit just above the composer (9). Plugins may open higher body portals or
+   position a menu inside a button. Only the viewport may clip those menus. */
+.dsha-tray-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+  pointer-events: none;
+}
+.dsha-tray-anchor {
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: calc(var(--dsha-trigger-top, 0px) - 8px);
+  padding: 8px 8px 0;
+}
+/* The spacer shrinks when the panel would cross the right viewport edge. */
+.dsha-tray-anchor::before {
+  content: "";
+  flex: 0 1 max(0px, calc(var(--dsha-trigger-left, 0px) - 8px));
+}
+.dsha-tray-panel {
+  position: relative;
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  pointer-events: auto;
+  padding: 8px;
+  border: .5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.25));
+  border-radius: var(--dsw-radius-md,12px);
+  background: var(--dsw-alias-bg-module-platform,var(--dsw-specific-input-major,#fff));
+  color: var(--dsw-alias-label-primary,#202126);
+  box-shadow: var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.16));
+  font-size: 13px;
+  animation: dsha-pop .14s var(--ds-ease-in-out,ease-out);
+}
 .dsha-tray-title{margin:0 2px 6px;color:var(--dsw-alias-label-caption,#72757c);font-size:12px;line-height:18px;user-select:none}
 .dsha-tray-items{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
 .dsha-tray-empty{margin:0;padding:2px;color:var(--dsw-alias-label-caption,#72757c);font-size:12px}
-@keyframes dsha-pop{from{opacity:0;transform:translateY(4px) scale(.98)}}
+@keyframes dsha-pop{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.dsha-tray-panel{animation:none}}
 `
 
@@ -74,7 +109,8 @@ const polishCss = (query: string) => `
   ${OWN} > [class*="_centerCol"] header[data-window-drag]{padding-left:12px}
   ${CENTER_COL} [contenteditable="true"]{font-size:16px}
   ${FRAME} button,${FRAME} [role="button"]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-  .dsha-tray-panel{left:8px!important;right:8px!important;width:auto!important;max-width:none;border-radius:14px}
+  .dsha-tray-anchor::before{display:none}
+  .dsha-tray-panel{width:100%;border-radius:14px}
   .dsha-tray-items{gap:8px}
 }
 `
