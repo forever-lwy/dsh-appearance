@@ -29,7 +29,7 @@ function chatFixture() {
     get: key => nodeMap.get(key),
     turnDataSource: (turn, kind) => turn !== 1 ? empty : kind === 'context' ? contexts : kind === 'turn-process' ? controls : empty,
   }
-  const update = (status, messages) => {
+  const update = (status, messages, blocks, processOpen = true) => {
     const turn = { turn: 1, status, start: { seq: 1 } }
     const location = { kind: 'turn', turn }
     nodeMap.clear()
@@ -38,23 +38,29 @@ function chatFixture() {
       const key = 'input-' + data.seq
       nodeMap.set(key, { kind: 'context', key, data, location: { kind: 'step', turn, step: { step: 1 } } })
     }
+    if (blocks) nodeMap.set('assistant', {
+      kind: 'assistant-step', key: 'assistant', location: { kind: 'step', turn, step: { step: 1 } },
+      data: { turn: 1, step: 1, status: status === 'open' ? 'running' : 'settled', blocks },
+    })
     const order = [...nodeMap.keys()].filter(key => !nodeMap.get(key).data.hidden)
+    const step = order.slice(1)
     contexts.set(messages)
-    chat.set({ nodes, order, locations: { getTurn: () => order }, timeline: { turns: new Map([[1, turn]]) } })
+    chat.set({ nodes, order, processOpen, locations: { getTurn: () => order, getStep: () => step }, timeline: { turns: new Map([[1, turn]]) } })
   }
   function Shell({ renderSlot }) {
     const snapshot = React.useSyncExternalStore(chat.subscribe, chat.getSnapshot)
-    const seat = key => {
+    const seat = (key, groupPart) => {
       const node = snapshot.nodes.get(key)
-      return h('div', { key, 'data-chat-flow-kind': node.kind, 'data-chat-turn': '1' },
-        renderSlot(slot, { node }, { entryKey: node.kind }))
+      return h('div', { key: key + (groupPart ?? ''), 'data-chat-flow-kind': node.kind, 'data-chat-turn': '1' },
+        renderSlot(slot, { node, groupPart, turnProcess: { foldable: true, open: snapshot.processOpen } }, { entryKey: node.kind }))
     }
+    const assistant = snapshot.nodes.get('assistant')
     return h('main', null, seat('process'),
-      h('div', { 'data-thinking': '' }, 'reasoning'),
-      h('div', { 'data-response': '' }, 'reply'),
+      assistant ? seat('assistant', 'reasoning') : h('div', { 'data-thinking': '' }, 'reasoning'),
+      assistant ? seat('assistant', 'response') : h('div', { 'data-response': '' }, 'reply'),
       h('div', { 'data-step-process': '' },
         h('div', { 'data-step-process-body': '' },
-          h('div', { 'data-step-process-content': '' }, snapshot.order.slice(1).map(seat)))))
+          h('div', { 'data-step-process-content': '' }, snapshot.order.slice(1).filter(key => key !== 'assistant').map(key => seat(key))))))
   }
   update('open', [])
   return { chat, Shell, update }
@@ -97,6 +103,20 @@ test('late injections share one live disclosure above the reply and return to Ch
       h('span', { 'data-official-context': node.data.seq }, t('label') + ' ' + node.data.content[0].text)))
     ctx.slots.register({ name: slot, key: 'turn-process', locale: 'chat' }, React.memo(({ node, t }) =>
       node.location.turn.status === 'closed' ? h('button', { 'data-official-process': '' }, t('process')) : null))
+    const reasoning = 'conversation.chat.reasoning.body'
+    const images = 'conversation.chat.message.images'
+    const single = { kind: 'single', scope: 'session' }
+    ctx.slots.register({ name: slot, key: 'assistant-step', locale: 'chat',
+      children: { [reasoning]: single, [images]: single }, inject: id => ({ chatId: id }),
+    }, React.memo(({ node, groupPart, renderSlot, chatId }) => {
+      assert.equal(chatId, 'chat-test')
+      return h('div', { 'data-section': node.data.status }, node.data.blocks
+        .filter(block => !groupPart || (block.kind === 'reasoning') === (groupPart === 'reasoning'))
+        .map((b, i) => h('div', { key: i }, b.kind === 'reasoning' ? renderSlot(reasoning, { rawText: b.text })
+          : b.kind === 'image' ? renderSlot(images, { name: b.attachment.name }) : b.text)))
+    }))
+    ctx.slots.register({ name: reasoning, priority: 100 }, ({ rawText }) => h('i', null, rawText))
+    ctx.slots.register({ name: images, priority: 100 }, ({ name }) => h('b', null, name))
 
     const id = '@forever-lwy/dsh-appearance'
     if (!loaded[id]) loadBrowserModule(fileURLToPath(new URL('../lib/client.js', import.meta.url)))
@@ -156,9 +176,24 @@ test('late injections share one live disclosure above the reply and return to Ch
     assert.equal(all('[data-custom]').length, 2)
     await act(async () => { release() })
     assert.ok(live(), 'when Chat owns both keys again the disclosure comes back')
+    const located = { ...second, source: { ...second.source, position: { block: 0, offset: 3, order: 0 } } }
+    const blocks = [{ kind: 'reasoning', text: 'onetwo' }, { kind: 'text', text: 'answer' },
+      { kind: 'image', attachment: { name: 'photo' } }]
+    await act(async () => update('open', [first, located], blocks))
+    const pieces = () => all('[data-section], [data-dsha-native-tool]').map(n => n.textContent)
+    assert.deepEqual(pieces(), ['one', 'chat:label tool', 'two', 'answerphoto'])
+    assert.equal(find('.dsha-live-count').textContent, '1')
+    assert.equal(all('[data-section="running"]').length, 1)
+    assert.deepEqual(originals(), ['chat:label tool'])
+    await act(async () => update('closed', [first, located], blocks, false))
+    assert.equal(all('[data-dsha-native-tool]').length, 0, 'closed process does not leak into the reply')
+    await act(async () => update('closed', [first, located], blocks, true))
+    assert.deepEqual(pieces(), ['one', 'chat:label tool', 'two', 'answerphoto'])
+    assert.equal(all('[data-section="running"]').length, 0)
+    await act(async () => update('open', messages))
     await act(async () => { await fiber.dispose() })
     assertRestored()
-    assert.equal(ctx.slots.entries(slot).length, 2)
+    assert.equal(ctx.slots.entries(slot).length, 3)
   } finally {
     await act(async () => { unmount?.(); await ctx.fiber.dispose(); prefs(saved) })
     container.remove()

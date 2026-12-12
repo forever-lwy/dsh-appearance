@@ -2,8 +2,12 @@ import { useId, useState, useSyncExternalStore, type ComponentType } from 'react
 import type { ChatNode, ChatNodeViewProps, ChatNodeStore, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PrefsStore } from './prefs.js'
 import type { EntryLike, SlotsLike } from './mirror.js'
+import { assistantChildren, mirrorAssistantSlots } from './assistant-slots.js'
+import { chronologicalAssistant } from './chronological-assistant.js'
+import { nativePosition, stepTimeline } from './native-timeline.js'
 
 const SLOT = 'conversation.chat.node'
+const CHILDREN = ['conversation.chat.reasoning.body', 'conversation.chat.message.images']
 type HeaderProps = ChatNodeViewProps<'turn-process'>
 type ContextProps = ChatNodeViewProps<'context'>
 type ChatEntry = EntryLike & { options: { key?: string } }
@@ -14,9 +18,21 @@ type ChatEntry = EntryLike & { options: { key?: string } }
  * turn header (empty until the turn closes) for the live disclosure instead.
  * The host still owns all nodes, their order, and the completed transcript.
  */
-function renderers(header: ChatEntry, context: ChatEntry) {
+function renderers(header: ChatEntry, context: ChatEntry, chronological: boolean) {
   const Header = header.component as ComponentType<HeaderProps>
   const Context = context.component as ComponentType<ContextProps>
+  const positioned = (node: ChatNode<'context'>) =>
+    chronological && node.location.kind === 'step' && nativePosition(node) !== undefined
+
+  function NativeNotice(props: ContextProps) {
+    const { node } = props
+    const moved = props.useChat((snapshot: ChatSnapshot) => {
+      const at = node.location
+      return at.kind === 'step' && stepTimeline(snapshot, at.turn.turn, at.step.step)?.placed.has(node.key)
+    })
+    // Until the first assistant chunk arrives a tool can be the only row.
+    return moved ? <span hidden data-dsha-context-moved=""/> : <Context {...props}/>
+  }
 
   function Notices({ owner, nodes, turn }: { owner: HeaderProps; nodes: ChatNodeStore; turn: number }) {
     // Subscribe only to injections. turnDataSource includes hidden records,
@@ -25,7 +41,8 @@ function renderers(header: ChatEntry, context: ChatEntry) {
     useSyncExternalStore(source.subscribe, source.getSnapshot)
     const locations: ChatSnapshot['locations'] = owner.useChat((snapshot: ChatSnapshot) => snapshot.locations)
     const records = locations.getTurn(turn).map(key => nodes.get(key))
-      .filter((node): node is ChatNode<'context'> => node?.kind === 'context' && node.visibility !== 'hidden')
+      .filter((node): node is ChatNode<'context'> => node?.kind === 'context' && node.visibility !== 'hidden'
+        && !positioned(node as ChatNode<'context'>))
     const [expanded, setExpanded] = useState(false)
     const id = useId()
     if (!records.length) return null
@@ -64,6 +81,9 @@ function renderers(header: ChatEntry, context: ChatEntry) {
 
   return function LiveNode(props: HeaderProps | ContextProps) {
     const location = props.node.location
+    if (props.node.kind === 'context' && positioned(props.node) && typeof props.useChat === 'function') {
+      return <NativeNotice {...props as ContextProps}/>
+    }
     if (typeof props.useChat === 'function' && (location.kind === 'step' || location.kind === 'turn')
       && location.turn.status === 'open') {
       return <Active owner={props} turn={location.turn.turn}/>
@@ -72,10 +92,10 @@ function renderers(header: ChatEntry, context: ChatEntry) {
   }
 }
 
-/** Shadow only the stock, locale-only pair. Leave custom renderers alone,
- * including ones installed after us, and release both shadows together. */
+/** Only intercept the known Chat contracts. Restore all related renderers
+ * together if another plugin replaces one of the entries. */
 export function followLiveContext(slots: SlotsLike, prefs: PrefsStore): () => void {
-  let current: { header: ChatEntry; context: ChatEntry; component: unknown } | undefined
+  let current: { header: ChatEntry; context: ChatEntry; assistant?: ChatEntry; own: Set<unknown> } | undefined
   let disposers: (() => void)[] = []
   let stopped = false
   const clear = () => {
@@ -86,16 +106,34 @@ export function followLiveContext(slots: SlotsLike, prefs: PrefsStore): () => vo
     if (stopped) return
     if (!prefs.getSnapshot().liveContext) return clear()
     const entries = slots.entries(SLOT) as readonly ChatEntry[]
-    const find = (key: string) => entries.find(entry => entry.options.key === key && entry.component !== current?.component)
+    const find = (key: string) => entries.find(entry => entry.options.key === key && !current?.own.has(entry.component))
     const header = find('turn-process')
     const context = find('context')
-    if (current && current.header === header && current.context === context) return
+    // A renderer with child slots of its own cannot be mirrored. In that
+    // case keep the stock assistant so the active child remains usable.
+    const assistant = CHILDREN.some(key => Object.keys(slots.entries(key)[0]?.children ?? {}).length)
+      ? undefined : find('assistant-step')
+    if (current && current.header === header && current.context === context && current.assistant === assistant) return
     clear()
     if (!header || !context || [header, context].some(entry => (entry.options.priority ?? 0) !== 0
       || entry.locale !== 'chat' || entry.inject || entry.children || entry.store)) return
-    const component = renderers(header, context)
-    current = { header, context, component }
+    const keys = Object.keys(assistant?.children ?? {})
+    const compatible = !!assistant && (assistant.options.priority ?? 0) === 0 && assistant.locale === 'chat'
+      && !assistant.store && typeof assistant.inject === 'function' && keys.length === 2
+      && CHILDREN.every(key => keys.includes(key))
+    const component = renderers(header, context, compatible)
+    const own = new Set<unknown>([component])
+    current = { header, context, assistant, own }
     try {
+      if (compatible) {
+        const wrapper = chronologicalAssistant(assistant.component, context.component)
+        own.add(wrapper)
+        disposers.push(slots.register({
+          name: SLOT, key: 'assistant-step', priority: -1, locale: 'chat',
+          inject: assistant.inject, children: assistantChildren,
+        }, wrapper))
+        disposers.push(mirrorAssistantSlots(slots))
+      }
       for (const key of ['turn-process', 'context']) {
         disposers.push(slots.register({ name: SLOT, key, priority: -1, locale: 'chat' }, component))
       }
@@ -104,8 +142,8 @@ export function followLiveContext(slots: SlotsLike, prefs: PrefsStore): () => vo
       console.warn('[dsh-appearance] using the default context rows', error)
     }
   }
-  const unsubscribe = slots.subscribe(SLOT, sync)
+  const subscriptions = [SLOT, ...CHILDREN].map(key => slots.subscribe(key, sync))
   const unwatch = prefs.subscribe(sync)
   queueMicrotask(sync)
-  return () => { stopped = true; unsubscribe(); unwatch(); clear() }
+  return () => { stopped = true; subscriptions.forEach(stop => stop()); unwatch(); clear() }
 }

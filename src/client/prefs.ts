@@ -12,7 +12,7 @@ export interface Prefs {
   mobileDrawer: boolean
   /** Below the breakpoint, apply the mobile spacing and input tweaks. */
   mobilePolish: boolean
-  /** Collect context notices above the active response while it streams. */
+  /** Show positioned native tools in order and group other live notices. */
   liveContext: boolean
   /** Viewport width (CSS px) at or below which the mobile layout applies. */
   breakpoint: number
