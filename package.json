@@ -1,6 +1,6 @@
 {
   "name": "@forever-lwy/dsh-appearance",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Appearance tweaks for DeepSeek Harness: gather other plugins' composer buttons behind one button, turn the left sidebar into a mobile drawer opened from the top-left, and polish the mobile layout",
   "type": "module",
   "main": "lib/index.js",
@@ -40,6 +40,7 @@
     "@deepseek-ai/dsh-app-boot": "0.2.2-rc.5",
     "@deepseek-ai/dsh-base": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",

@@ -157,14 +157,18 @@ test('the tray opens, ignores clicks in portals and closes outside or on Escape'
 })
 
 test('a foreign plugin unloading takes its tray item with it', async () => {
-  const late = ctx.plugin({ name: 'late', inject: ['slots'], apply(child) {
-    child.slots.inject('conversation.input.right', () => child.slots.register({ name: 'conversation.input.right', id: 'late' },
-      () => h('button', { className: 'late-pill' }, 'late')))
-  } })
-  await late; await tick(); await tick()
+  let late
+  await act(async () => {
+    late = ctx.plugin({ name: 'late', inject: ['slots'], apply(child) {
+      child.slots.inject('conversation.input.right', () => child.slots.register({ name: 'conversation.input.right', id: 'late' },
+        () => h('button', { className: 'late-pill' }, 'late')))
+    } })
+    await late
+  })
+  await tick(); await tick()
   assert.ok(panel().querySelector('.late-pill'), 'late registrations are mirrored too')
   assert.equal(right().querySelector('.late-pill'), null)
-  await late.dispose(); await tick(); await tick()
+  await act(async () => { await late.dispose() }); await tick(); await tick()
   assert.equal(panel().querySelector('.late-pill'), null)
   assert.equal(trigger().querySelector('.dsha-tray-count').textContent, '2')
 })
@@ -264,7 +268,10 @@ test('settings section renders and writes per-device preferences', async () => {
   const settings = document.querySelector('[data-dsh-appearance-settings]')
   assert.ok(settings)
   const boxes = settings.querySelectorAll('input[type=checkbox]')
-  assert.equal(boxes.length, 3)
+  assert.equal(boxes.length, 4)
+  assert.equal(boxes[3].checked, true)
+  await act(async () => boxes[3].click())
+  assert.equal(JSON.parse(localStorage.getItem('dsh-appearance:prefs:v1')).liveContext, false)
   await act(async () => boxes[2].click())
   assert.equal(JSON.parse(localStorage.getItem('dsh-appearance:prefs:v1')).mobilePolish, false)
   const style = document.querySelector('style[data-plugin="dsh-appearance"]').textContent
@@ -274,7 +281,7 @@ test('settings section renders and writes per-device preferences', async () => {
 })
 
 test('unloading the plugin restores every original entry and removes its DOM', async () => {
-  await fiber.dispose(); await tick(); await tick()
+  await act(async () => { await fiber.dispose() }); await tick(); await tick()
   assert.ok(left().querySelector('.google-pill'))
   assert.ok(right().querySelector('.image-pill'))
   assert.equal(document.querySelector('.dsha-tray-trigger, .dsha-tray-panel, [data-dsh-appearance-menu], [data-dsh-appearance-backdrop]'), null)

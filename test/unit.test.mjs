@@ -196,6 +196,17 @@ test('the layout still renders the attributes the drawer reads', () => {
   assert.ok(conversation.replace(/`/g, '"').replace(/\s+/g, '').includes('renderSlot("conversation.input.left",{})') && conversation.replace(/`/g, '"').replace(/\s+/g, '').includes('renderSlot("conversation.input.right",{})'))
 })
 
+test('Chat supplies the live context sources and group anchors used by the disclosure', () => {
+  const path = require.resolve('@deepseek-ai/dsh-client-ui-chat/package.json')
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).version, manifest.devDependencies['@deepseek-ai/dsh-client-ui-chat'])
+  const chat = readFileSync(resolve(dirname(path), 'lib/client.js'), 'utf8')
+  for (const name of ['conversation.chat.node', 'turnDataSource', 'message.stepProcess.done.context',
+    'data-step-process-body', 'data-step-process-content', 'data-chat-flow-kind']) assert.ok(chat.includes(name), name)
+  assert.ok(buildCss(DEFAULT_PREFS).includes('data-dsha-context-moved'))
+  assert.ok(!buildCss({ ...DEFAULT_PREFS, liveContext: false }).includes('data-dsha-context-moved'))
+  assert.equal(normalizePrefs({ breakpoint: 820 }).liveContext, true)
+})
+
 test('the shell still renders its own drawer opener and mask', () => {
   const sidebar = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-sidebar/package.json').replace(/package\.json$/, 'lib/client.js'), 'utf8')
   assert.ok(sidebar.replace(/`/g, '"').replace(/\s+/g, '').includes('"data-sidebar-opener":true') && sidebar.replace(/`/g, '"').replace(/\s+/g, '').includes('ctx.slots.inject("shell.leading"'))

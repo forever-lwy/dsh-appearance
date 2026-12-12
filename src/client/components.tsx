@@ -212,6 +212,7 @@ export function AppearanceSettings(props: { prefs: PrefsStore; t?: Translate }) 
     <Toggle checked={prefs.groupComposer} onChange={value => update({ groupComposer: value })} title={t('groupComposer')} hint={t('groupComposerHint')}/>
     <Toggle checked={prefs.mobileDrawer} onChange={value => update({ mobileDrawer: value })} title={t('mobileDrawer')} hint={t('mobileDrawerHint')}/>
     <Toggle checked={prefs.mobilePolish} onChange={value => update({ mobilePolish: value })} title={t('mobilePolish')} hint={t('mobilePolishHint')}/>
+    <Toggle checked={prefs.liveContext} onChange={value => update({ liveContext: value })} title={t('liveContext')} hint={t('liveContextHint')}/>
     <label className="dsha-setting dsha-setting-number">
       <span><span className="dsha-setting-title">{t('breakpoint')}</span><span className="dsha-setting-hint">{t('breakpointHint')}</span></span>
       <input type="number" inputMode="numeric" min={MIN_BREAKPOINT} max={MAX_BREAKPOINT} step={1} value={draft}
