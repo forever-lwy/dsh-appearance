@@ -12,6 +12,8 @@ export interface Prefs {
   mobileDrawer: boolean
   /** Below the breakpoint, apply the mobile spacing and input tweaks. */
   mobilePolish: boolean
+  /** Show positioned native tools in order and group other live notices. */
+  liveContext: boolean
   /** Viewport width (CSS px) at or below which the mobile layout applies. */
   breakpoint: number
 }
@@ -20,6 +22,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = Object.freeze({
   groupComposer: true,
   mobileDrawer: true,
   mobilePolish: true,
+  liveContext: true,
   breakpoint: 768,
 })
 
@@ -36,6 +39,7 @@ export function normalizePrefs(value: unknown): Prefs {
     groupComposer: flag('groupComposer'),
     mobileDrawer: flag('mobileDrawer'),
     mobilePolish: flag('mobilePolish'),
+    liveContext: flag('liveContext'),
     breakpoint: Math.min(MAX_BREAKPOINT, Math.max(MIN_BREAKPOINT, raw)),
   }
 }

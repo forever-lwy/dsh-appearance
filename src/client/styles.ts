@@ -115,6 +115,31 @@ const polishCss = (query: string) => `
 }
 `
 
+// Keep zero-height layout anchors for DSH's viewport measurements. A group
+// containing reasoning or a real tool still owns its normal title and body.
+const liveContextCss = `
+[data-chat-flow-kind]:has(> [data-slot="conversation.chat.node"] > [data-dsha-context-moved]),
+[data-step-process]:has(> [data-step-process-body] > [data-step-process-content] > [data-chat-flow-kind] [data-dsha-context-moved]):not(:has(> [data-step-process-body] > [data-step-process-content] > [data-chat-flow-kind] > [data-slot="conversation.chat.node"] > :not([data-dsha-context-moved]))) {
+  height:0!important;min-height:0!important;margin-block:0!important;overflow:clip;visibility:hidden;
+}
+.dsha-activity{display:flex;flex-direction:column;min-width:0;gap:var(--dsh-chat-flow-gap,4px)}
+[data-chat-group-part="response"] .dsha-activity{gap:12px}
+.dsha-activity>[data-dsha-native-tool]{min-width:0}
+.dsha-live-context>button {
+  display:flex;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:none;
+  color:var(--dsw-alias-label-tertiary,#777);font:inherit;font-size:var(--dsh-content-font-size,14px);
+  line-height:calc(24px + var(--dsh-content-font-delta,0px));cursor:pointer;text-align:start;
+}
+.dsha-live-context>button:is(:hover,:focus-visible){color:var(--dsw-alias-label-secondary,inherit)}
+.dsha-live-context>button[aria-expanded="true"] .dsha-live-chevron{transform:rotate(180deg)}
+.dsha-live-count{font-variant-numeric:tabular-nums}
+.dsha-live-items:not([hidden]){
+  display:flex;flex-direction:column;gap:4px;max-height:min(400px,50vh);overflow-y:auto;
+  scrollbar-gutter:stable;margin-top:8px;
+}
+.dsha-live-items>*{flex-shrink:0;min-width:0}
+`
+
 const settingsCss = `
 .dsha-settings{display:flex;flex-direction:column;gap:14px;max-width:640px;color:var(--dsw-alias-label-primary,inherit)}
 .dsha-settings h2{margin:0;font-size:16px;font-weight:600}
@@ -134,6 +159,7 @@ export function buildCss(prefs: Prefs): string {
   const query = mobileQuery(prefs)
   return [
     settingsCss,
+    prefs.liveContext ? liveContextCss : '',
     prefs.groupComposer ? trayCss : '',
     prefs.mobileDrawer ? drawerCss(query) : '',
     prefs.mobilePolish ? polishCss(query) : '',

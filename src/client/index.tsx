@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { AppearanceSettings, ComposerEntry, DrawerOverlay, HeaderMenuButton, type ComposerEntryFace, type DrawerFace } from './components.js'
 import { createDrawerController } from './drawer.js'
+import { followLiveContext } from './live-context.js'
 import { en, NAMESPACE, zh, type Translate } from './locales.js'
 import { startMirror, TRAY_SLOT, type SlotsLike } from './mirror.js'
 import { createPrefsStore } from './prefs.js'
@@ -43,6 +44,8 @@ export function apply(ctx: Context): void {
 
   const composerFace: ComposerEntryFace = { prefs, t, onSession: sessionId => drawer.onSession(sessionId) }
   const drawerFace: DrawerFace = { prefs, t, toggle: () => drawer.toggle(), close: () => drawer.close() }
+
+  slots.inject('conversation.chat.node', () => followLiveContext(slots, prefs))
 
   // 1. The composer entry: the tray button, which declares the tray list.
   slots.inject('conversation.input.left', () => slots.register({
